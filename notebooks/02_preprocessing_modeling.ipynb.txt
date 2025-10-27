@@ -1,0 +1,102 @@
+# 02_preprocessing_modeling.ipynb
+# HR Analytics Project - Data Preprocessing & Modeling Prep
+
+import pandas as pd
+import numpy as np
+import os
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from imblearn.over_sampling import SMOTE
+
+# ---------------------------
+# 1. Setup
+# ---------------------------
+os.makedirs('data/processed', exist_ok=True)
+
+# Load dataset
+df = pd.read_csv("data/raw/hr_raw.csv")
+print("Dataset shape:", df.shape)
+
+# ---------------------------
+# 2. Feature Engineering
+# ---------------------------
+
+# 2.1 Tenure buckets
+df['tenure_group'] = pd.cut(
+    df['YearsAtCompany'],
+    bins=[0,2,5,10,40],
+    labels=['0-2 yrs','3-5 yrs','6-10 yrs','10+ yrs']
+)
+
+# 2.2 AvgMonthlyHours (optional)
+df['AvgMonthlyHours'] = df['TotalWorkingYears'] / df['YearsAtCompany']
+df['AvgMonthlyHours'].replace([np.inf, -np.inf], np.nan, inplace=True)
+df['AvgMonthlyHours'].fillna(0, inplace=True)
+
+# 2.3 IsPromotedRecently
+df['IsPromotedRecently'] = (df['YearsSinceLastPromotion'] <= 2).astype(int)
+
+# 2.4 Salary band
+df['salary_band'] = pd.qcut(df['MonthlyIncome'], 4, labels=['Low','Med','High','VeryHigh'])
+
+# ---------------------------
+# 3. Drop unnecessary columns
+# ---------------------------
+df = df.drop(columns=['EmployeeCount','EmployeeNumber','Over18','StandardHours'])
+
+# ---------------------------
+# 4. Encode categorical features
+# ---------------------------
+
+# Ordinal mapping
+df['Education'] = df['Education'].map({1:1, 2:2, 3:3, 4:4, 5:5})
+
+# Separate features and target
+X = df.drop(columns=['Attrition'])
+y = df['Attrition'].map({'Yes':1,'No':0})
+
+# Identify remaining categorical columns
+cat_cols = X.select_dtypes(include=['object']).columns
+
+# One-hot encode
+X = pd.get_dummies(X, columns=cat_cols, drop_first=True)
+
+# ---------------------------
+# 5. Train/Test split
+# ---------------------------
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42
+)
+
+# Align test columns to train columns
+X_test = X_test.reindex(columns=X_train.columns, fill_value=0)
+
+# ---------------------------
+# 6. Feature scaling (optional for LR/SVM)
+# ---------------------------
+num_features = ['Age','MonthlyIncome','YearsAtCompany','DistanceFromHome','AvgMonthlyHours',
+                'PercentSalaryHike','NumCompaniesWorked','YearsSinceLastPromotion']
+
+scaler = StandardScaler()
+X_train[num_features] = scaler.fit_transform(X_train[num_features])
+X_test[num_features] = scaler.transform(X_test[num_features])
+
+# ---------------------------
+# 7. Handle class imbalance using SMOTE
+# ---------------------------
+smote = SMOTE(random_state=42)
+X_train_res, y_train_res = smote.fit_resample(X_train, y_train)
+
+print("Original training set shape:", X_train.shape, y_train.shape)
+print("Resampled training set shape:", X_train_res.shape, y_train_res.shape)
+
+# ---------------------------
+# 8. Save processed data
+# ---------------------------
+X_train_res.to_csv("data/processed/X_train_resampled.csv", index=False)
+X_test.to_csv("data/processed/X_test.csv", index=False)
+y_train_res.to_csv("data/processed/y_train_resampled.csv", index=False)
+y_test.to_csv("data/processed/y_test.csv", index=False)
+
+df.to_csv("data/processed/hr_clean.csv", index=False)
+print("Processed datasets saved in data/processed/")

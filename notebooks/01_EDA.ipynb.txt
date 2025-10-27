@@ -1,0 +1,109 @@
+# 01_EDA.ipynb
+# HR Analytics Project - Exploratory Data Analysis (EDA)
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import os
+
+# ---------------------------
+# 1. Setup
+# ---------------------------
+
+# Create folder to save figures
+os.makedirs('notebooks/figures', exist_ok=True)
+
+# Load dataset
+df = pd.read_csv("data/raw/hr_raw.csv")
+print("Dataset shape:", df.shape)
+print(df.head())
+print(df.info())
+
+# ---------------------------
+# 2. Target distribution
+# ---------------------------
+plt.figure(figsize=(5,4))
+sns.countplot(x='Attrition', data=df)
+plt.title('Attrition Distribution')
+plt.savefig('notebooks/figures/attrition_distribution.png', dpi=300, bbox_inches='tight')
+plt.show()
+
+# ---------------------------
+# 3. Numerical feature analysis
+# ---------------------------
+numerical_features = ['Age', 'MonthlyIncome', 'YearsAtCompany', 'DistanceFromHome']
+
+for col in numerical_features:
+    # Histogram + KDE
+    plt.figure(figsize=(6,4))
+    sns.histplot(df[col], kde=True, bins=30)
+    plt.title(f'{col} Distribution')
+    plt.savefig(f'notebooks/figures/{col}_distribution.png', dpi=300, bbox_inches='tight')
+    plt.show()
+
+    # Boxplot by Attrition
+    plt.figure(figsize=(6,4))
+    sns.boxplot(x='Attrition', y=col, data=df)
+    plt.title(f'{col} vs Attrition')
+    plt.savefig(f'notebooks/figures/{col}_boxplot.png', dpi=300, bbox_inches='tight')
+    plt.show()
+
+# ---------------------------
+# 4. Categorical feature analysis
+# ---------------------------
+categorical_features = ['Department', 'JobRole', 'MaritalStatus', 'Education', 'Gender']
+
+for col in categorical_features:
+    plt.figure(figsize=(8,4))
+    sns.countplot(x=col, hue='Attrition', data=df)
+    plt.xticks(rotation=45)
+    plt.title(f'Attrition by {col}')
+    plt.savefig(f'notebooks/figures/attrition_by_{col.lower()}.png', dpi=300, bbox_inches='tight')
+    plt.show()
+    
+    # Proportion table
+    prop_table = pd.crosstab(df[col], df['Attrition'], normalize='index')
+    print(f'\nAttrition proportion by {col}:\n', prop_table)
+
+# ---------------------------
+# 5. Salary bands & promotions
+# ---------------------------
+# Create salary bands
+df['salary_band'] = pd.qcut(df['MonthlyIncome'], 4, labels=['Low','Med','High','VeryHigh'])
+
+plt.figure(figsize=(6,4))
+sns.countplot(x='salary_band', hue='Attrition', data=df)
+plt.title('Attrition by Salary Band')
+plt.savefig('notebooks/figures/attrition_by_salary_band.png', dpi=300, bbox_inches='tight')
+plt.show()
+
+# Promotions-related features
+promotion_features = ['PercentSalaryHike', 'NumCompaniesWorked', 'YearsSinceLastPromotion']
+for col in promotion_features:
+    plt.figure(figsize=(6,4))
+    sns.boxplot(x='Attrition', y=col, data=df)
+    plt.title(f'{col} vs Attrition')
+    plt.savefig(f'notebooks/figures/{col}_vs_attrition.png', dpi=300, bbox_inches='tight')
+    plt.show()
+
+# ---------------------------
+# 6. Correlation & pairwise analysis
+# ---------------------------
+plt.figure(figsize=(12,10))
+sns.heatmap(df.corr(), annot=True, fmt=".2f", cmap='coolwarm')
+plt.title('Correlation Heatmap')
+plt.savefig('notebooks/figures/correlation_heatmap.png', dpi=300, bbox_inches='tight')
+plt.show()
+
+plt.figure(figsize=(6,4))
+sns.scatterplot(x='YearsAtCompany', y='MonthlyIncome', hue='Attrition', data=df)
+plt.title('YearsAtCompany vs MonthlyIncome by Attrition')
+plt.savefig('notebooks/figures/years_income_scatter.png', dpi=300, bbox_inches='tight')
+plt.show()
+
+# ---------------------------
+# 7. Feature insights (mean comparison)
+# ---------------------------
+feature_insights = df.groupby('Attrition')[numerical_features + promotion_features].mean().transpose()
+print("\nMean feature values by Attrition:\n", feature_insights)

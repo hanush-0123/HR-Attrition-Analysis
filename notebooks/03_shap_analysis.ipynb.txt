@@ -1,0 +1,93 @@
+# 03_shap_analysis.ipynb
+# ----------------------------------------------------
+# Import libraries
+import pandas as pd
+import numpy as np
+import os
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+import shap
+import matplotlib.pyplot as plt
+
+# Create figures folder
+os.makedirs("notebooks/figures", exist_ok=True)
+
+# Load cleaned dataset
+df = pd.read_csv(r"C:\Users\munth\OneDrive\Desktop\hr-attrition-project\data\processed\hr_clean.csv")
+
+# Standardize columns
+df.columns = df.columns.str.strip().str.lower()
+df.rename(columns={
+    'businesstravel': 'BusinessTravel',
+    'educationfield': 'EducationField',
+    'jobrole': 'JobRole',
+    'maritalstatus': 'MaritalStatus',
+    'overtime': 'OverTime'
+}, inplace=True)
+
+# Define target and features
+y = df['attrition'].map({'Yes':1, 'No':0})
+X = df.drop(columns=['attrition', 'employeenumber', 'employeecount', 'over18'])
+
+# Categorical columns
+categorical_cols = ['BusinessTravel', 'Department', 'EducationField', 'Gender',
+                    'JobRole', 'MaritalStatus', 'OverTime']
+
+# Train-test split
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42
+)
+
+# One-hot encode and align
+X_train_encoded = pd.get_dummies(X_train, columns=categorical_cols, drop_first=True)
+X_test_encoded  = pd.get_dummies(X_test,  columns=categorical_cols, drop_first=True)
+X_test_encoded  = X_test_encoded.reindex(columns=X_train_encoded.columns, fill_value=0)
+
+# Convert to float
+X_train_encoded = X_train_encoded.astype(float)
+X_test_encoded  = X_test_encoded.astype(float)
+
+# Train RandomForest
+model = RandomForestClassifier(n_estimators=100, random_state=42)
+model.fit(X_train_encoded, y_train)
+
+# SHAP explainer
+explainer = shap.TreeExplainer(model, X_train_encoded)
+shap_values = explainer.shap_values(X_test_encoded)
+
+# ------------------------------
+# Global feature importance
+# ------------------------------
+plt.figure()
+shap.summary_plot(shap_values[1], X_test_encoded, feature_names=X_test_encoded.columns, show=False)
+plt.tight_layout()
+plt.savefig("notebooks/figures/shap_summary.png", dpi=300)
+plt.close()
+
+# ------------------------------
+# Dependence plots for top features
+# ------------------------------
+top_features = ["YearsSinceLastPromotion", "MonthlyIncome"]
+for feat in top_features:
+    plt.figure()
+    shap.dependence_plot(feat, shap_values[1], X_test_encoded, show=False)
+    plt.tight_layout()
+    plt.savefig(f"notebooks/figures/shap_dependence_{feat}.png", dpi=300)
+    plt.close()
+
+# ------------------------------
+# Local explanations (force plots)
+# ------------------------------
+shap.initjs()
+for i in range(3):  # first 3 employees
+    shap.force_plot(
+        explainer.expected_value[1],
+        shap_values[1][i,:],
+        X_test_encoded.iloc[i,:],
+        feature_names=X_test_encoded.columns,
+        matplotlib=True
+    )
+    plt.savefig(f"notebooks/figures/shap_force_{i}.png", dpi=300)
+    plt.close()
+
+print("SHAP analysis complete. Figures saved in notebooks/figures/")
